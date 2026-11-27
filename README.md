@@ -1,13 +1,15 @@
 # tarpm-tag-runner
 
-Fetch RPMs from a Fedora Koji tag and test them with tarpm. The runner
-unpacks each RPM, repacks it, unpacks the result, and compares the two
-file listings. Listing differences are recorded as warnings.
+Fetch RPMs from a Koji tag (Fedora or CentOS Stream) and test them with
+tarpm. The runner unpacks each RPM, repacks it, unpacks the result, and
+compares the two file listings. Listing differences are recorded as warnings.
 
 ## Setup
 
-You need Python 3.9 or later, a Koji client configured for Fedora, and
-tarpm. On Fedora with DNF5, enable the tarpm COPR before installing tarpm.
+You need Python 3.9 or later, a Koji client on `PATH`, and tarpm. For
+CentOS Stream tags (see below) no extra Koji configuration is needed — the
+runner uses the anonymous CentOS Stream instance automatically. On Fedora
+with DNF5, enable the tarpm COPR before installing tarpm.
 
 ```bash
 sudo dnf install python3 koji dnf5-plugins
@@ -17,6 +19,31 @@ sudo dnf install tarpm
 
 Run the examples from the directory containing
 [tarpm-tag-runner.py](tarpm-tag-runner.py).
+
+## CentOS Stream tags
+
+Tags matching `cXs` (e.g. `c9s` or `c10s`, where X is the major version) —
+plus derived names like `c10s-pending` — resolve to the anonymous [CentOS Stream Koji instance](https://kojihub.stream.centos.org/koji)
+instead of the Fedora hub. The runner uses it for tag listing and size
+lookups, downloads through its topurl, and writes a hidden `.koji-stream.conf`
+anonymous profile at the state directory root only when a koji subprocess will
+actually run (cached listings never create or need it). Delete that file — or
+the whole state directory — to start clean; it is recreated on demand and is
+never committed.
+
+```bash
+# Preview builds in CentOS Stream 10 without downloading RPMs.
+python3 tarpm-tag-runner.py --list -t c10s-released
+
+# Test the hello build on CentOS Stream 9 for x86_64.
+python3 tarpm-tag-runner.py -p hello -a x86_64 -t c9s-released
+```
+
+Note that a plain stream tag can legitimately report few or zero builds —
+the stream instance does not keep the same latest-build state as Fedora, and
+an empty selection exits with status 2 like any other empty filter match. The
+real smoke test still needs koji and tarpm on `PATH`; it covers Fedora tags
+only.
 
 ## Select and test builds in the default tag
 

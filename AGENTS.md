@@ -38,10 +38,23 @@ Listing differences are warnings. Jobs upload `hello-smoke-x86_64` or
 retention. [CI workflow](.github/workflows/tests.yml)
 
 Previously documented roadmap ideas include making listing differences
-fatal, comparing RPM headers, and adding CentOS Stream and AlmaLinux
-backends.
+fatal, comparing RPM headers, and adding an AlmaLinux backend.
+CentOS Stream support is implemented; keep it in sync when touching
+selection, caches, or size lookups (see below).
 
 ## Build selection and caches
+
+CentOS Stream tags (`cXs` — X is the major version, e.g. `c9s`/`c10s` — plus
+derived names like `c10s-pending`) resolve to the anonymous CentOS Stream Koji instance. The
+runner writes a hidden `DIR/.koji-stream.conf` profile lazily when a koji
+subprocess will actually run (listing queries and downloads only — never for
+cached listings); it is overwritten each invocation that needs it, deleted by
+nobody, and protected from report destinations alongside the other state files.
+Size lookups use `https://kojihub.stream.centos.org/kojihub` (recorded as
+`hub` in build-sizes.json); cached size snapshots are not reused across hubs.
+Fedora tag behavior and exact koji argv stay unchanged. The real smoke test
+covers only the default Fedora tag — stream tags need koji and tarpm installed
+locally, and a plain stream tag may legitimately report zero builds today.
 
 - `read_nvrs()` queries `koji latest-pkg --all --type=rpm TAG`. Koji's RPM
   build-type filter excludes image-only builds such as live spins, disk
