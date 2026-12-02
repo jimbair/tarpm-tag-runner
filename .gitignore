@@ -1,4 +1,5 @@
-# Generated artifacts in their default locations
+# Generated artifacts in their default and README-suggested locations
 rpms/
+rpms-*/
 report.txt
 report-retry-*.txt

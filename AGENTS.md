@@ -20,6 +20,9 @@ python3 -m unittest discover -s tests -v
   and recovery interaction.
 - `tests/test_cumulative_reports.py` covers journal replay, cumulative
   outcomes, version attribution, and attempt history.
+- `tests/test_centos_stream.py` covers stream tag detection, hub
+  selection and reset, the lazy `.koji-stream.conf` profile and its
+  protection, size hub validation, and cached size sorting.
 
 The real smoke test needs Fedora Koji access, Koji and tarpm on `PATH`,
 and a new output directory. It defaults to the host binary architecture
@@ -96,7 +99,7 @@ order. The limit applies before recovery filters, so a limited selection
 can consist entirely of already-passed builds.
 
 `DIR/build-sizes.json` is a lookup snapshot keyed by exact NVR. It stores
-the Fedora hub, schema version, debug-exclusion policy, generation time,
+the lookup hub, schema version, debug-exclusion policy, generation time,
 and per-build ID and `bytes_by_arch` totals. Multiple tags and older
 builds can share it. Tag membership comes from the tag snapshot or run
 manifest. Changing architecture/source flags or refreshing membership
@@ -105,7 +108,7 @@ offline. Unreadable or malformed JSON is a setup error. Removing it
 allows a rebuild. Incompatible schema, hub, or policy triggers a rebuild,
 and invalid individual entries are looked up again.
 
-`fetch_size_metadata()` streams XML-RPC responses from the Fedora hub
+`fetch_size_metadata()` streams XML-RPC responses from the tag's hub
 (`SIZE_HUB`) and keeps just the fields needed for totals. Use
 `listTaggedRPMS` for large misses and bounded batches of exact-NVR
 `getBuild` / `listRPMs` calls for small selections and any builds the bulk

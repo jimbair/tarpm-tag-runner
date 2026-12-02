@@ -755,7 +755,7 @@ def _size_records(stream):
 
 
 def fetch_size_metadata(method: str, *params, **kwargs) -> tuple:
-    """Read-only Fedora RPC with bounded retries and streaming aggregation."""
+    """Read-only SIZE_HUB RPC with bounded retries and streaming aggregation."""
     if kwargs:
         params += ({**kwargs, "__starstar": True},)
     request = urllib.request.Request(

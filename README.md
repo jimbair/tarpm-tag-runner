@@ -71,16 +71,19 @@ plus derived names like `c10s-pending` — resolve to the anonymous [CentOS Stre
 instead of the Fedora hub. The runner uses it for tag listing and size
 lookups, downloads through its topurl, and writes a hidden `.koji-stream.conf`
 anonymous profile at the state directory root only when a koji subprocess will
-actually run (cached listings never create or need it). Delete that file — or
-the whole state directory — to start clean; it is recreated on demand and is
-never committed.
+actually run (cached listings never create or need it). The runner rewrites
+that file whenever it runs koji, so there is no need to edit or delete it.
+
+Use a separate `-d` state directory for stream runs. Otherwise a stream run
+replaces the active Fedora run's manifest and, with `--sort`, its size cache.
+The default `rpms/` and any `rpms-*/` state directory are gitignored.
 
 ```bash
 # Preview builds in CentOS Stream 10 without downloading RPMs.
 python3 tarpm-tag-runner.py --list -t c10s-released
 
-# Test the hello build on CentOS Stream 9 for x86_64.
-python3 tarpm-tag-runner.py -p hello -a x86_64 -t c9s-released
+# Test bash and bash-completion on CentOS Stream 9 for x86_64.
+python3 tarpm-tag-runner.py -d rpms-c9s -p bash -a x86_64 -t c9s-released
 ```
 
 Note that a plain stream tag can legitimately report few or zero builds —
