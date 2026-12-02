@@ -71,12 +71,15 @@ plus derived names like `c10s-pending` — resolve to the anonymous [CentOS Stre
 instead of the Fedora hub. The runner uses it for tag listing and size
 lookups, downloads through its topurl, and writes a hidden `.koji-stream.conf`
 anonymous profile at the state directory root only when a koji subprocess will
-actually run (cached listings never create or need it). The runner rewrites
-that file whenever it runs koji, so there is no need to edit or delete it.
+actually run (cached listings never create or need it). The profile has its
+own name, so Koji settings for other hubs in `/etc/koji.conf` or `~/.koji` do
+not apply to it. The runner rewrites that file whenever it runs koji, so there
+is no need to edit or delete it. Stream size lookups are cached separately in
+`build-sizes-stream.json`.
 
 Use a separate `-d` state directory for stream runs. Otherwise a stream run
-replaces the active Fedora run's manifest and, with `--sort`, its size cache.
-The default `rpms/` and any `rpms-*/` state directory are gitignored.
+replaces the active Fedora run's manifest, so the Fedora run can no longer be
+resumed. The default `rpms/` and any `rpms-*/` state directory are gitignored.
 
 ```bash
 # Preview builds in CentOS Stream 10 without downloading RPMs.

@@ -89,6 +89,15 @@ SIZE_BULK_MIN = 1000
 STREAM_HUB = "https://kojihub.stream.centos.org/kojihub"
 STREAM_TOPURL = "https://kojihub.stream.centos.org/kojifiles"
 STREAM_TAG_RE = re.compile(r"^c[0-9]+s(?:[-_][A-Za-z0-9_.-]*)?$")
+# Koji always merges /etc/koji.conf* before a -c file, so the stream profile
+# uses its own section name and is selected with -p to avoid inheriting the
+# site's [koji] settings.
+STREAM_PROFILE = "tarpm-stream"
+STREAM_CONFIG_NAME = ".koji-stream.conf"
+# Each hub keeps its own size snapshot so switching hubs never discards the
+# other hub's cached sizes.
+SIZE_CACHE_NAME = "build-sizes.json"
+STREAM_SIZE_CACHE_NAME = "build-sizes-stream.json"
 
 
 def stream_tag_config(tag: str | None) -> dict | None:
@@ -102,12 +111,13 @@ def configure_tag_backend(args) -> None:
     """Point Koji hub resolution at the tag's backend for this invocation."""
     global SIZE_HUB
     stream = stream_tag_config(args.tag)
-    if stream is not None:
-        SIZE_HUB = stream["server"]
-        log(f"{PROG}: using CentOS Stream Koji hub for tag {args.tag}",
-            err=args.list)
-    else:
-        SIZE_HUB = DEFAULT_SIZE_HUB
+    SIZE_HUB = stream["server"] if stream is not None else DEFAULT_SIZE_HUB
+
+
+def size_cache_path(args) -> Path:
+    """Return the size snapshot for the tag's hub."""
+    name = SIZE_CACHE_NAME if stream_tag_config(args.tag) is None else STREAM_SIZE_CACHE_NAME
+    return Path(args.dir) / name
 
 
 def ensure_stream_config(args) -> Path | None:
@@ -120,11 +130,13 @@ def ensure_stream_config(args) -> Path | None:
     stream = stream_tag_config(args.tag)
     if stream is None:
         return None
-    path = Path(args.dir).resolve() / ".koji-stream.conf"
+    path = Path(args.dir).resolve() / STREAM_CONFIG_NAME
     cached = getattr(args, "_stream_config", None)
     if cached == str(path) and path.is_file():
         return path
-    text = (f"[koji]\nserver = {STREAM_HUB}\ntopurl = {STREAM_TOPURL}\nauthtype = noauth\n")
+    # Empty serverca and cert stop koji falling back to ~/.koji certificates.
+    text = (f"[{STREAM_PROFILE}]\nserver = {STREAM_HUB}\ntopurl = {STREAM_TOPURL}\n"
+            "authtype = noauth\nserverca =\ncert =\n")
     temporary = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -143,6 +155,14 @@ def ensure_stream_config(args) -> Path | None:
             temporary.unlink(missing_ok=True)
     args._stream_config = str(path)  # memoize for this invocation's koji subprocesses
     return path
+
+
+def koji_cmd(args) -> list:
+    """Return the koji argv prefix, selecting the stream profile when needed."""
+    config = ensure_stream_config(args)
+    if config is None:
+        return ["koji"]
+    return ["koji", "-c", str(config), "-p", STREAM_PROFILE]
 
 
 class UsageError(Exception):
@@ -595,11 +615,7 @@ def read_nvrs(args) -> tuple:
             raise UsageError("koji client not found in PATH")
         log(f"{PROG}: fetching koji tag {args.tag}", err=args.list)
         t0 = time.monotonic()
-        cmd = ["koji"]
-        stream_config = ensure_stream_config(args)
-        if stream_config is not None:
-            cmd += ["-c", str(stream_config)]
-        cmd += ["latest-pkg", "--all", "--type=rpm", args.tag]
+        cmd = koji_cmd(args) + ["latest-pkg", "--all", "--type=rpm", args.tag]
         rc, text = run(cmd, label=f"fetching koji tag {args.tag}",
                        heartbeat=args.heartbeat, log_err=args.list,
                        separate_stderr=True)
@@ -839,7 +855,7 @@ def size_progress(args, verb: str, total: int):
 
 def sort_nvrs_by_size(nvrs: list, args) -> list:
     """Order builds by the compressed size of their selected RPMs."""
-    path = Path(args.dir) / "build-sizes.json"
+    path = size_cache_path(args)
     cache = read_size_cache(path, args)
     missing = [nvr for nvr in nvrs if nvr not in cache]
     if missing:
@@ -965,11 +981,7 @@ def fetch_progress(nvr: str, pdir: Path, output: bytes | str | None,
 def fetch_one(nvr: str, args, counter: "Counter | None" = None,
               *, download_dir: Path) -> FetchResult:
     download_dir.mkdir()
-    cmd = ["koji"]
-    stream_config = ensure_stream_config(args)
-    if stream_config is not None:
-        cmd += ["-c", str(stream_config)]
-    cmd += ["download-build"]
+    cmd = koji_cmd(args) + ["download-build"]
     if args.arch:
         # Koji matches each architecture exactly. Request noarch and, when
         # source tests are enabled, src in addition to the requested arches.
@@ -2328,11 +2340,11 @@ def parse_args(argv) -> argparse.Namespace:
         description="List builds in a Koji tag, fetch their RPMs, and "
                     "tarpm-test each one.",
         epilog="Examples\n"
-               "  %(prog)s --list -p 7zip         # List selected builds\n"
-               "  %(prog)s -j 4                   # Test the default tag\n"
-               "  %(prog)s -j 4 -p 7zip --no-src  # Skip source RPM tests\n"
-               "  %(prog)s -j 4 --resume          # Resume the saved run\n"
-               "  %(prog)s --list -t c10s          # List a CentOS Stream tag\n",
+               "  %(prog)s --list -p 7zip           # List selected builds\n"
+               "  %(prog)s -j 4                     # Test the default tag\n"
+               "  %(prog)s -j 4 -p 7zip --no-src    # Skip source RPM tests\n"
+               "  %(prog)s -j 4 --resume            # Resume the saved run\n"
+               "  %(prog)s --list -t c10s-released  # List a CentOS Stream tag\n",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     # Build and RPM selection
@@ -2444,11 +2456,11 @@ def validate_output_paths(args) -> None:
         return canonical, (info.st_dev, info.st_ino)
 
     logdir = root / "logs"
+    # Protect every backend's state, whatever the current tag, so a report
+    # never lands where a later run for the other hub would overwrite it.
     protected = [root, logdir, root / "run.json", root / "journal.jsonl",
-                 root / "build-sizes.json", root / f"tag-{args.tag}.txt"]
-    if stream_tag_config(args.tag) is not None:
-        # Hidden anonymous Koji profile for CentOS Stream tags; run state.
-        protected.append(root / ".koji-stream.conf")
+                 root / SIZE_CACHE_NAME, root / STREAM_SIZE_CACHE_NAME,
+                 root / STREAM_CONFIG_NAME, root / f"tag-{args.tag}.txt"]
     used = {key: path for path in protected for key in path_keys(path)}
     canonical_logdir = path_keys(logdir)[0]
     for option, path in outputs:
@@ -2505,6 +2517,8 @@ def main(argv=None) -> int:
     if args.run_log:
         RUNLOG.open(args.run_log)
     RUNLOG.write(f"=== {PROG} start {now_utc()}: {' '.join(sys.argv)} ===")
+    if stream_tag_config(args.tag) is not None:
+        log(f"{PROG}: using CentOS Stream Koji hub for tag {args.tag}", err=args.list)
 
     root = Path(args.dir)
     manifest_path = root / "run.json"
@@ -2599,6 +2613,13 @@ def main(argv=None) -> int:
             (root / "logs").mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             log(f"{PROG}: error: cannot prepare diagnostic directory: {exc}", err=True)
+            return 2
+        # Save the stream profile before replacing the manifest so a failure
+        # is a setup error rather than a fetch failure for every build.
+        try:
+            ensure_stream_config(args)
+        except UsageError as exc:
+            log(f"{PROG}: error: {exc}", err=True)
             return 2
 
     session = {

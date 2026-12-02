@@ -21,8 +21,9 @@ python3 -m unittest discover -s tests -v
 - `tests/test_cumulative_reports.py` covers journal replay, cumulative
   outcomes, version attribution, and attempt history.
 - `tests/test_centos_stream.py` covers stream tag detection, hub
-  selection and reset, the lazy `.koji-stream.conf` profile and its
-  protection, size hub validation, and cached size sorting.
+  selection, reset, and logging, the lazy `.koji-stream.conf` profile,
+  its koji argv and setup failures, state-file protection for every tag,
+  and per-hub size caches.
 
 The real smoke test needs Fedora Koji access, Koji and tarpm on `PATH`,
 and a new output directory. It defaults to the host binary architecture
@@ -50,12 +51,17 @@ selection, caches, or size lookups (see below).
 CentOS Stream tags (`cXs` — X is the major version, e.g. `c9s`/`c10s` — plus
 derived names like `c10s-pending`) resolve to the anonymous CentOS Stream Koji instance. The
 runner writes a hidden `DIR/.koji-stream.conf` profile lazily when a koji
-subprocess will actually run (listing queries and downloads only — never for
-cached listings); it is overwritten each invocation that needs it, deleted by
-nobody, and protected from report destinations alongside the other state files.
-Size lookups use `https://kojihub.stream.centos.org/kojihub` (recorded as
-`hub` in build-sizes.json); cached size snapshots are not reused across hubs.
-Fedora tag behavior and exact koji argv stay unchanged. The real smoke test
+subprocess will actually run (listing queries, and setup before downloads —
+never for cached listings). Koji always merges `/etc/koji.conf*` before a `-c`
+file, so the profile uses a dedicated `[tarpm-stream]` section selected with
+`koji -c FILE -p tarpm-stream`, and empty `serverca` and `cert` values block
+koji's `~/.koji` certificate fallbacks. `koji_cmd()` builds that argv prefix
+for every koji call. The profile is overwritten each invocation that needs it,
+deleted by nobody, and protected from report destinations for every tag. Size
+lookups use `https://kojihub.stream.centos.org/kojihub` and cache to
+`DIR/build-sizes-stream.json`, so Fedora and stream size snapshots never
+replace each other. Fedora tag behavior and exact koji argv stay unchanged.
+The backend choice is logged after the run log opens. The real smoke test
 covers only the default Fedora tag — stream tags need koji and tarpm installed
 locally, and a plain stream tag may legitimately report zero builds today.
 
@@ -83,7 +89,8 @@ locally, and a plain stream tag may legitimately report zero builds today.
   applies recovery filters, can populate caches, and leaves the active
   manifest intact. A closed stdout pipe exits quietly with status 1.
 - Check for Koji and tarpm before downloads and before replacing the
-  manifest or appending to the journal. Resolve relative `PATH` entries
+  manifest or appending to the journal. Save the stream Koji profile at
+  the same point, so a failure exits 2. Resolve relative `PATH` entries
   from the invocation directory before changing the child's working
   directory. Cached listing and a resume with nothing pending can work
   without the tools or network.
@@ -100,13 +107,15 @@ can consist entirely of already-passed builds.
 
 `DIR/build-sizes.json` is a lookup snapshot keyed by exact NVR. It stores
 the lookup hub, schema version, debug-exclusion policy, generation time,
-and per-build ID and `bytes_by_arch` totals. Multiple tags and older
-builds can share it. Tag membership comes from the tag snapshot or run
-manifest. Changing architecture/source flags or refreshing membership
-reuses valid exact-NVR sizes. A fully cached selection can be listed
-offline. Unreadable or malformed JSON is a setup error. Removing it
-allows a rebuild. Incompatible schema, hub, or policy triggers a rebuild,
-and invalid individual entries are looked up again.
+and per-build ID and `bytes_by_arch` totals. CentOS Stream tags use
+`DIR/build-sizes-stream.json`, so each hub keeps its own snapshot.
+Multiple tags and older builds on the same hub can share one. Tag
+membership comes from the tag snapshot or run manifest. Changing
+architecture/source flags or refreshing membership reuses valid exact-NVR
+sizes. A fully cached selection can be listed offline. Unreadable or
+malformed JSON is a setup error. Removing it allows a rebuild.
+Incompatible schema, hub, or policy triggers a rebuild, and invalid
+individual entries are looked up again.
 
 `fetch_size_metadata()` streams XML-RPC responses from the tag's hub
 (`SIZE_HUB`) and keeps just the fields needed for totals. Use
