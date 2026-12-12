@@ -1,5 +1,7 @@
 # tarpm-tag-runner
 
+[![Tests](https://github.com/jimbair/tarpm-tag-runner/actions/workflows/tests.yml/badge.svg)](https://github.com/jimbair/tarpm-tag-runner/actions/workflows/tests.yml)
+
 Fetch RPMs from a Koji tag (Fedora or CentOS Stream) and test them with
 tarpm. The runner unpacks each RPM, repacks it, unpacks the result, and
 compares the two file listings. Listing differences are recorded as warnings.
