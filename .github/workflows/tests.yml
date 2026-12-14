@@ -22,7 +22,7 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     # The runner's default Koji tag controls the smoke-test selection.
-    container: registry.fedoraproject.org/fedora:44
+    container: registry.fedoraproject.org/fedora:45
     timeout-minutes: 20
     env:
       PYTHONDONTWRITEBYTECODE: "1"

@@ -33,7 +33,7 @@ and the runner's default tag. Override with `--arch` or `--tag`.
 python3 tests/smoke_test.py --output /tmp/hello-smoke
 ```
 
-CI runs both suites in Fedora 44 containers on x86-64 and ARM64 Ubuntu
+CI runs both suites in Fedora 45 containers on x86-64 and ARM64 Ubuntu
 VMs. The smoke test uses the `hello` build and checks size caching,
 failure recovery, an already-completed resume, cleanup, tarpm RPM
 metadata, timings, and `--no-src` without an architecture filter.
