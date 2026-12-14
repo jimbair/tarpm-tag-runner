@@ -1,6 +1,6 @@
 # tarpm-tag-runner
 
-[![Tests](https://github.com/jimbair/tarpm-tag-runner/actions/workflows/tests.yml/badge.svg)](https://github.com/jimbair/tarpm-tag-runner/actions/workflows/tests.yml)
+[![Tests](https://github.com/jimbair/tarpm-tag-runner/actions/workflows/tests.yml/badge.svg)](https://github.com/jimbair/tarpm-tag-runner/actions/workflows/tests.yml) [![Dependabot Updates](https://github.com/jimbair/tarpm-tag-runner/actions/workflows/dependabot/dependabot-updates/badge.svg)](https://github.com/jimbair/tarpm-tag-runner/actions/workflows/dependabot/dependabot-updates)
 
 Fetch RPMs from a Koji tag (Fedora or CentOS Stream) and test them with
 tarpm. The runner unpacks each RPM, repacks it, unpacks the result, and
